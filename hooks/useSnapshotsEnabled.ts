@@ -1,8 +1,9 @@
 import { SnapshotsState } from "@/lib/types";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function useSnapshotsEnabled(): SnapshotsState {
 	const [isSnapshotsEnabled, setIsSnapshotsEnabled] = useState(false);
+	const isFirstWrite = useRef(true);
 
 	useEffect(() => {
 		const stored = localStorage.getItem("isSnapshotsEnabled");
@@ -14,6 +15,11 @@ export default function useSnapshotsEnabled(): SnapshotsState {
 	}, []);
 
 	useEffect(() => {
+		// Skip the initial write so hydration cannot overwrite the stored value.
+		if (isFirstWrite.current) {
+			isFirstWrite.current = false;
+			return;
+		}
 		localStorage.setItem(
 			"isSnapshotsEnabled",
 			JSON.stringify(isSnapshotsEnabled),

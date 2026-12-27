@@ -1,0 +1,196 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAppSelector, useAppStore } from "@/hooks/store";
+import { getProjects } from "@/lib/api";
+import { validateModSlugs } from "@/lib/modValidation";
+import { MAX_MODS_PER_DOWNLOAD } from "@/lib/modsList";
+import { setModTitles } from "@/lib/slices/modNamesListSlice";
+
+export type ModStatus = "ready" | "no-build" | "not-found" | "offline";
+
+/** Mods checked together, with the dependencies the zip adds for them. */
+type Group = { target: string; mods: string[]; dependencies: string[] };
+type Checked = { statuses: Record<string, ModStatus>; groups: Group[] };
+
+// Small enough that rows settle a few at a time, large enough to stay well
+// inside Modrinth's request limit.
+const BATCH_SIZE = 10;
+const DEBOUNCE_MS = 450;
+const SLUG = /^[\w.+-]{3,64}$/;
+
+const statusKey = (target: string, mod: string) => `${target}|${mod}`;
+
+// A group still counts only while every mod in it is on the list.
+const currentGroups = (groups: Group[], target: string, listed: Set<string>) =>
+	groups.filter(
+		(group) =>
+			group.target === target && group.mods.every((mod) => listed.has(mod)),
+	);
+
+function findUnchecked(
+	checked: Checked,
+	mods: string[],
+	target: string,
+	includeDependencies: boolean,
+) {
+	const covered = new Set(
+		currentGroups(checked.groups, target, new Set(mods)).flatMap(
+			(group) => group.mods,
+		),
+	);
+	return mods.filter((mod) => {
+		const status = checked.statuses[statusKey(target, mod)];
+		if (!status || status === "offline") return true;
+		return includeDependencies && status === "ready" && !covered.has(mod);
+	});
+}
+
+/**
+ * Checks the list against Modrinth as it changes. Results are kept per loader
+ * and version, so only mods that haven't been seen for a target cost requests.
+ */
+export function useModChecks(includeDependencies: boolean) {
+	const store = useAppStore();
+	const mods = useAppSelector((state) => state.modNamesList.modNames);
+	const titles = useAppSelector((state) => state.modNamesList.titles);
+	const modLoader = useAppSelector((state) => state.modLoader.value);
+	const gameVersion = useAppSelector((state) => state.gameVersion.value);
+	const [checked, setChecked] = useState<Checked>({ statuses: {}, groups: [] });
+	const latest = useRef(checked);
+	const [attempt, setAttempt] = useState(0);
+
+	const canCheck = Boolean(gameVersion) && mods.length <= MAX_MODS_PER_DOWNLOAD;
+	const target = `${modLoader}|${gameVersion}`;
+
+	useEffect(() => {
+		if (!canCheck || !gameVersion || !mods.length) return;
+		let stopped = false;
+
+		const save = (update: (checked: Checked) => Checked) => {
+			latest.current = update(latest.current);
+			setChecked(latest.current);
+		};
+
+		// Typed slugs get their real names; the list works without them.
+		const loadTitles = async (slugs: string[]) => {
+			const known = store.getState().modNamesList.titles;
+			const wanted = slugs.filter((slug) => SLUG.test(slug) && !known[slug]);
+			for (let i = 0; i < wanted.length; i += 100) {
+				const chunk = wanted.slice(i, i + 100);
+				try {
+					const bySlug = new Map(
+						(await getProjects(chunk)).map((project) => [
+							project.slug.toLowerCase(),
+							project.title,
+						]),
+					);
+					const found = Object.fromEntries(
+						chunk.flatMap((slug) => {
+							const title = bySlug.get(slug.toLowerCase());
+							return title ? [[slug, title]] : [];
+						}),
+					);
+					const current = store.getState().modNamesList.titles;
+					store.dispatch(setModTitles({ ...found, ...current }));
+				} catch {
+					return;
+				}
+			}
+		};
+
+		const timer = setTimeout(async () => {
+			const queue = findUnchecked(
+				latest.current,
+				mods,
+				target,
+				includeDependencies,
+			);
+			void loadTitles(queue);
+
+			for (let i = 0; i < queue.length && !stopped; i += BATCH_SIZE) {
+				const batch = queue.slice(i, i + BATCH_SIZE);
+				const result = await validateModSlugs(batch, undefined, {
+					gameVersion,
+					modLoader,
+					includeDependencies,
+				});
+				save(({ statuses, groups }) => {
+					const next = { ...statuses };
+					const mark = (names: string[], status: ModStatus) => {
+						for (const name of names) next[statusKey(target, name)] = status;
+					};
+					mark(result.valid, "ready");
+					mark(result.unavailable, "no-build");
+					mark(result.invalid, "not-found");
+					mark(result.errors, "offline");
+
+					const isCovered = includeDependencies && !result.errors.length;
+					return {
+						statuses: next,
+						groups: isCovered
+							? [
+									...groups,
+									{
+										target,
+										mods: result.valid,
+										dependencies: result.dependencies,
+									},
+								]
+							: groups,
+					};
+				});
+			}
+		}, DEBOUNCE_MS);
+
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
+	}, [
+		store,
+		canCheck,
+		mods,
+		modLoader,
+		gameVersion,
+		target,
+		includeDependencies,
+		attempt,
+	]);
+
+	const statuses = useMemo(
+		() => mods.map((mod) => checked.statuses[statusKey(target, mod)] as ModStatus | undefined),
+		[mods, checked, target],
+	);
+
+	const dependencies = useMemo(() => {
+		if (!includeDependencies) return [];
+		const listed = new Set(
+			mods.flatMap((mod) => [
+				mod.toLowerCase(),
+				(titles[mod] ?? mod).toLowerCase(),
+			]),
+		);
+		const added = currentGroups(checked.groups, target, new Set(mods)).flatMap(
+			(group) => group.dependencies,
+		);
+		return [...new Set(added)].filter(
+			(title) => !listed.has(title.toLowerCase()),
+		);
+	}, [includeDependencies, mods, titles, checked, target]);
+
+	return {
+		statuses,
+		dependencies,
+		isChecking: canCheck && statuses.includes(undefined),
+		retry: () => {
+			const kept = Object.entries(latest.current.statuses).filter(
+				([, status]) => status !== "offline",
+			);
+			latest.current = {
+				...latest.current,
+				statuses: Object.fromEntries(kept),
+			};
+			setChecked(latest.current);
+			setAttempt((n) => n + 1);
+		},
+	};
+}
