@@ -34,7 +34,6 @@ describe("parseModsList list markers", () => {
 		["- fabric-api", "fabric-api"],
 		["1. 3D Skin Layers", "3D Skin Layers"],
 		["- [ETF] Entity Texture Features", "[ETF] Entity Texture Features"],
-		["- https://modrinth.com/mod/fabric-api", "https://modrinth.com/mod/fabric-api"],
 	])("%j → %j", (line, name) => {
 		expect(parseModsList(line)).toEqual([name]);
 	});
@@ -49,8 +48,6 @@ describe("parseModsList names", () => {
 	it.each([
 		"fabric-api",
 		"xaeros-world-map",
-		"modrinth.com/mod/fabric-api",
-		"https://modrinth.com/mod/fabric-api",
 		"Zoomify - Zoom Mod",
 		"Xaero's World Map",
 		"Xaero’s World Map",
@@ -63,6 +60,37 @@ describe("parseModsList names", () => {
 		"-slug",
 		"x",
 	])("leaves %j alone", (name) => expect(parseModsList(name)).toEqual([name]));
+});
+
+describe("parseModsList Modrinth links", () => {
+	it.each([
+		"modrinth.com/mod/fabric-api",
+		"https://modrinth.com/mod/fabric-api",
+		"http://www.modrinth.com/mod/fabric-api/",
+		"HTTPS://Modrinth.com/mod/fabric-api",
+		"https://modrinth.com/project/fabric-api",
+		"https://modrinth.com/plugin/fabric-api",
+		"https://modrinth.com/datapack/fabric-api",
+		"https://modrinth.com/mod/fabric-api/version/0.100.0+1.21",
+		"https://modrinth.com/mod/fabric-api/versions?l=fabric#top",
+		"https://modrinth.com/mod/fabric-api?utm_source=x",
+		"- https://modrinth.com/mod/fabric-api",
+		"1. [ ] <https://modrinth.com/mod/fabric-api>",
+		"- [Fabric API](https://modrinth.com/mod/fabric-api)",
+		"[[ETF] Fabric API](https://modrinth.com/mod/fabric-api/versions)",
+	])("%j → fabric-api", (line) =>
+		expect(parseModsList(line)).toEqual(["fabric-api"]),
+	);
+
+	it.each([
+		"https://modrinth.com/modpack/fabulously-optimized",
+		"https://modrinth.com/shader/complementary-reimagined",
+		"https://modrinth.com/mods",
+		"https://modrinth.com/mod/",
+		"https://notmodrinth.com/mod/fabric-api",
+		"https://example.com/modrinth.com/mod/fabric-api",
+		"https://www.curseforge.com/minecraft/mc-mods/fabric-api",
+	])("leaves %j alone", (line) => expect(parseModsList(line)).toEqual([line]));
 });
 
 describe("parseModsList lines", () => {

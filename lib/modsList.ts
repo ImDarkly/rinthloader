@@ -14,10 +14,19 @@ const leadingMarkers = new RegExp(
 	`^(?:${listMarkers.map((marker) => marker.source).join("|")})+`,
 );
 
-/** Mod names from typed or pasted text, one per line, without list markers. */
+// A Modrinth page link, bare or as a Markdown link. Only page types that can hold
+// mods: a modpack or shader link should be reported as not found, not downloaded.
+const modrinthLink =
+	/^(?:\[.*\]\(|<)?(?:https?:\/\/)?(?:www\.)?modrinth\.com\/(?:mod|plugin|datapack|project)\/([^\s/?#)>]+)(?:[/?#]\S*)?[)>]?$/i;
+
+/**
+ * Mod names from typed or pasted text, one per line. List markers are removed
+ * and Modrinth links become the slug they point to.
+ */
 export function parseModsList(modsList: string) {
 	return modsList
 		.split(/\r\n|\r|\n/)
 		.map((line) => line.trim().replace(leadingMarkers, ""))
+		.map((name) => modrinthLink.exec(name)?.[1] ?? name)
 		.filter(Boolean);
 }
