@@ -24,6 +24,8 @@ const PAGE = 5;
 
 type Point = { x: number; y: number };
 type Drag = {
+	/** The finger or mouse doing the turning; others are ignored. */
+	pointerId: number;
 	last: Point;
 	/** Direction the drag set off in, to tell a straight pull from a turn. */
 	heading: number | null;
@@ -127,6 +129,7 @@ export function Knob({
 		if (isDisabled || event.button !== 0 || !event.isPrimary) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		drag.current = {
+			pointerId: event.pointerId,
 			last: { x: event.clientX, y: event.clientY },
 			heading: null,
 			isCircular: false,
@@ -140,7 +143,7 @@ export function Knob({
 
 	const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
 		const state = drag.current;
-		if (!state) return;
+		if (state?.pointerId !== event.pointerId) return;
 		const point = { x: event.clientX, y: event.clientY };
 		const dx = point.x - state.last.x;
 		const dy = point.y - state.last.y;
@@ -178,7 +181,8 @@ export function Knob({
 		turn(steps);
 	};
 
-	const release = () => {
+	const release = (event: PointerEvent<HTMLDivElement>) => {
+		if (drag.current?.pointerId !== event.pointerId) return;
 		drag.current = null;
 		setIsHeld(false);
 	};

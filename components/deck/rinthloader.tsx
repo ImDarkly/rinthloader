@@ -20,7 +20,7 @@ import { useRememberedTarget } from "@/hooks/useRememberedTarget";
 import { useCopyShareLink, useOpenShareLink } from "@/hooks/useShareLink";
 import useSnapshotsEnabled from "@/hooks/useSnapshotsEnabled";
 import getFilesFromEvent from "@/lib/getFilesFromEvent";
-import { MAX_MODS_PER_DOWNLOAD } from "@/lib/modsList";
+import { MAX_MODS_PER_DOWNLOAD, parseModsList } from "@/lib/modsList";
 import { setGameVersion } from "@/lib/slices/gameVersionSlice";
 import { setModLoader } from "@/lib/slices/modLoaderSlice";
 import {
@@ -113,11 +113,13 @@ export function Rinthloader() {
 		// Commas separate mods too, except inside a known title or a Markdown link.
 		const lines = text
 			.split(/[\r\n]+/)
-			.flatMap((line) =>
-				knownTitles.includes(line.trim()) || line.includes("](")
+			.flatMap((line) => {
+				// Without its list marker, so "- Known, Title" is still one mod.
+				const [name = ""] = parseModsList(line, knownTitles);
+				return knownTitles.includes(name) || line.includes("](")
 					? [line]
-					: line.split(","),
-			);
+					: line.split(",");
+			});
 		const parsed = toModNames(
 			parseModNames(lines.join("\n"), knownTitles),
 			titles,

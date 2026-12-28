@@ -60,6 +60,8 @@ export function useModChecks(includeDependencies: boolean) {
 		groups: [],
 	});
 	const latest = useRef(checked);
+	// Slugs Modrinth has no title for, so they are only asked about once.
+	const untitled = useRef(new Set<string>());
 	const [attempt, setAttempt] = useState(0);
 
 	const canCheck = Boolean(gameVersion) && mods.length <= MAX_MODS_PER_DOWNLOAD;
@@ -77,7 +79,11 @@ export function useModChecks(includeDependencies: boolean) {
 		// Typed slugs get their real names; the list works without them.
 		const loadTitles = async (slugs: string[]) => {
 			const known = new Set(Object.keys(store.getState().modNamesList.titles));
-			const wanted = slugs.filter((slug) => SLUG.test(slug) && !known.has(slug));
+			const wanted = slugs.filter((slug) => 
+					SLUG.test(slug) &&
+					!known.has(slug) &&
+					!untitled.current.has(slug),
+			);
 			for (let i = 0; i < wanted.length; i += 100) {
 				const chunk = wanted.slice(i, i + 100);
 				try {
@@ -93,6 +99,9 @@ export function useModChecks(includeDependencies: boolean) {
 							return title ? [[slug, title]] : [];
 						}),
 					);
+					for (const slug of chunk) {
+						if (!bySlug.has(slug.toLowerCase())) untitled.current.add(slug);
+					}
 					const current = store.getState().modNamesList.titles;
 					store.dispatch(setModTitles({ ...found, ...current }));
 				} catch {
@@ -108,7 +117,8 @@ export function useModChecks(includeDependencies: boolean) {
 				target,
 				includeDependencies,
 			);
-			void loadTitles(queue);
+			// A mod added back has a kept result but has lost its title.
+			void loadTitles(mods);
 
 			for (let i = 0; i < queue.length; i += BATCH_SIZE) {
 				const batch = queue.slice(i, i + BATCH_SIZE);
