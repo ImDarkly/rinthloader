@@ -1,18 +1,12 @@
 export const MAX_MODS_PER_DOWNLOAD = 300;
 
-// List markers that docs apps and Markdown put in front of a pasted item.
-// Markers made of ordinary characters need whitespace after them, so names like
-// "fabric-api", "3D Skin Layers" and "[ETF] Entity Texture Features" survive.
-const listMarkers = [
-	/[•◦▪▫●○■□‣⁃∙·☐☑☒]\s*/, // bullet and checkbox glyphs
-	/[-*+–—](?:\s+|$)/, // "- "
-	/\d{1,3}(?:[.)]|\s+[-–—])(?:\s+|$)/, // "1. ", "2) ", "10 - "
-	/\[[ xX]?\](?:\s+|$)/, // "[ ] ", "[x] "
-];
+// List markers that docs apps and Markdown put in front of a pasted item: bullet
+// and checkbox glyphs, then "- ", "1. ", "2) ", "10 - " and "[x] ". Those made of
+// ordinary characters need whitespace after them, so names like "fabric-api",
+// "3D Skin Layers" and "[ETF] Entity Texture Features" survive.
 // Repeats, because markers stack: "1. [ ] Sodium".
-const leadingMarkers = new RegExp(
-	`^(?:${listMarkers.map((marker) => marker.source).join("|")})+`,
-);
+const leadingMarkers =
+	/^(?:[•◦▪▫●○■□‣⁃∙·☐☑☒]\s*|(?:[-*+–—]|\d{1,3}(?:[.)]|\s+[-–—])|\[[ xX]?\])(?:\s+|$))+/;
 
 // A Modrinth page link, bare or as a Markdown link. Only page types that can hold
 // mods: a modpack or shader link should be reported as not found, not downloaded.
