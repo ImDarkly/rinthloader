@@ -14,7 +14,8 @@ type Checked = { statuses: Record<string, ModStatus>; groups: Group[] };
 // Small enough that rows settle a few at a time, large enough to stay well
 // inside Modrinth's request limit.
 const BATCH_SIZE = 10;
-const DEBOUNCE_MS = 450;
+// Long enough to turn the version knob without a request per click.
+const DEBOUNCE_MS = 280;
 const SLUG = /^[\w.+-]{3,64}$/;
 
 const statusKey = (target: string, mod: string) => `${target}|${mod}`;

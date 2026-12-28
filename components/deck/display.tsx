@@ -1,8 +1,13 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, type ComponentProps } from "react";
 import { Combobox } from "@base-ui/react";
-import { RiCheckLine, RiExpandUpDownLine, RiSearchLine } from "@remixicon/react";
+import {
+	RiArrowLeftSLine,
+	RiArrowRightSLine,
+	RiCheckLine,
+	RiSearchLine,
+} from "@remixicon/react";
 import { cn } from "@/lib/utils";
 import { StatusIcon, type RowStatus } from "./status-icon";
 
@@ -95,6 +100,16 @@ export type DisplayProps = {
 	isReading: boolean;
 	/** Jars held over the window; 0 when the browser doesn't say how many. */
 	dragCount: number | null;
+	/** The versions either side, shown while the knob is turning. */
+	neighbors: { older?: string; newer?: string } | null;
+	isOpen: boolean;
+	onOpenChange: NonNullable<
+		ComponentProps<typeof Combobox.Root>["onOpenChange"]
+	>;
+	pickerFocus: Pick<
+		ComponentProps<typeof Combobox.Popup>,
+		"initialFocus" | "finalFocus"
+	>;
 };
 
 export function Display({
@@ -107,6 +122,10 @@ export function Display({
 	notice,
 	isReading,
 	dragCount,
+	neighbors,
+	isOpen,
+	onOpenChange,
+	pickerFocus,
 }: DisplayProps) {
 	const total = statuses.length;
 	const settled = statuses.filter((s) => s !== "checking" && s !== "idle").length;
@@ -115,7 +134,7 @@ export function Display({
 		statuses.filter((s) => s === status).length;
 
 	const frame =
-		"oled relative flex h-[88px] w-full flex-col justify-between p-3 text-left [--readout:46px] deck:h-[calc(var(--key-h)+5px)] deck:px-4 deck:py-3.5 deck:[--readout:58px] short:[--readout:40px]";
+		"oled flex h-[88px] min-w-0 flex-1 flex-col justify-between p-3 text-left [--readout:46px] deck:h-[calc(var(--key-h)+5px)] deck:px-4 deck:py-3.5 deck:[--readout:58px] short:[--readout:40px]";
 
 	if (dragCount !== null) {
 		return (
@@ -132,7 +151,18 @@ export function Display({
 
 	const foot = (
 		<span className="flex h-4 items-center justify-between gap-3 overflow-hidden font-mono text-[14px] leading-none">
-			{notice ? (
+			{neighbors ? (
+				<>
+					<span className="flex min-w-0 items-center gap-1.5 text-white/65">
+						{neighbors.older && <RiArrowLeftSLine className="-ml-1 size-4 shrink-0" />}
+						<span className="truncate">{neighbors.older}</span>
+					</span>
+					<span className="flex min-w-0 items-center gap-1.5 text-white/65">
+						<span className="truncate">{neighbors.newer}</span>
+						{neighbors.newer && <RiArrowRightSLine className="-mr-1 size-4 shrink-0" />}
+					</span>
+				</>
+			) : notice ? (
 				<span className="truncate">{notice}</span>
 			) : isReading ? (
 				<span>Reading</span>
@@ -150,7 +180,7 @@ export function Display({
 					<Count status="offline" count={countOf("offline")} />
 				</span>
 			)}
-			{!notice && <Bars statuses={statuses} busy={isReading} />}
+			{!notice && !neighbors && <Bars statuses={statuses} busy={isReading} />}
 		</span>
 	);
 
@@ -174,18 +204,19 @@ export function Display({
 		<Combobox.Root
 			items={versions}
 			value={version}
+			open={isOpen}
+			onOpenChange={onOpenChange}
 			onValueChange={(next) => next && onVersionChange(next)}
 			autoHighlight
 		>
 			<Combobox.Trigger
 				aria-label={version ? `Minecraft version ${version}` : "Minecraft version"}
 				disabled={!versions.length}
-				className={cn(frame, "group")}
+				className={frame}
 			>
-				<span className="@container mr-6 self-stretch">
+				<span className="@container w-full">
 					<Readout text={version ?? "-"} />
 				</span>
-				<RiExpandUpDownLine className="absolute top-3 right-2.5 size-4 opacity-60 transition-opacity group-hover:opacity-100 deck:top-3.5 deck:right-3" />
 				{foot}
 			</Combobox.Trigger>
 			<Combobox.Portal>
@@ -198,8 +229,7 @@ export function Display({
 				>
 					<Combobox.Popup
 						aria-label="Minecraft version"
-						// On touch, opening the list shouldn't also raise the keyboard.
-						initialFocus={(openType) => openType !== "touch"}
+						{...pickerFocus}
 						className="oled flex max-h-[min(var(--available-height),24rem)] w-[max(var(--anchor-width),15rem)] origin-bottom flex-col overflow-hidden font-mono text-[15px] shadow-[0_0_0_1px_#4a4d52,0_16px_40px_#000c] outline-none transition duration-100 data-ending-style:translate-y-1 data-ending-style:opacity-0 data-starting-style:translate-y-1 data-starting-style:opacity-0"
 					>
 						<label className="flex h-11 shrink-0 items-center gap-2.5 border-b border-line px-3.5">

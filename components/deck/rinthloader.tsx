@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import {
 	RiArrowGoBackLine,
@@ -8,7 +8,7 @@ import {
 	RiFileAddLine,
 	RiLinkM,
 } from "@remixicon/react";
-import { useAppDispatch, useAppSelector } from "@/hooks/store";
+import { useAppDispatch, useAppSelector, useAppStore } from "@/hooks/store";
 import { useImportModFiles } from "@/hooks/useImportModFiles";
 import useIncludeDependencies from "@/hooks/useIncludeDependencies";
 import { useModChecks } from "@/hooks/useModChecks";
@@ -33,6 +33,7 @@ import { parseModNames } from "@/lib/terminal/logic";
 import { cn } from "@/lib/utils";
 import { Display } from "./display";
 import { DownloadKey } from "./download-key";
+import { Knob } from "./knob";
 import { LoaderKeys, loaderLabel, LOADERS } from "./loader-keys";
 import { ModEntry } from "./mod-entry";
 import { ModList, type ModRow } from "./mod-list";
@@ -46,6 +47,7 @@ const iconButton =
 
 export function Rinthloader() {
 	const dispatch = useAppDispatch();
+	const store = useAppStore();
 	const modNames = useAppSelector((state) => state.modNamesList.modNames);
 	const titles = useAppSelector((state) => state.modNamesList.titles);
 	const modLoader = useAppSelector((state) => state.modLoader.value);
@@ -77,6 +79,19 @@ export function Rinthloader() {
 	} | null>(null);
 	const [hasJustDownloaded, setHasJustDownloaded] = useState(false);
 	const [dragCount, setDragCount] = useState(0);
+
+	const knob = useRef<HTMLDivElement>(null);
+	const [isPickerOpen, setIsPickerOpen] = useState(false);
+	// How the picker was last opened from the knob; null when from the display.
+	const knobPress = useRef<{ isTouch: boolean } | null>(null);
+	const pickerClosedAt = useRef(0);
+	// Counts recent knob movement; back to 0 once it has rested.
+	const [turns, setTurns] = useState(0);
+	useEffect(() => {
+		if (!turns) return;
+		const timer = setTimeout(() => setTurns(0), 700);
+		return () => clearTimeout(timer);
+	}, [turns]);
 
 	const addMods = (names: string[]) => {
 		const listed = new Set(modNames.map((name) => name.toLowerCase()));
@@ -208,6 +223,20 @@ export function Rinthloader() {
 		)
 		.map((v) => v.version);
 
+	const versionIndex = gameVersion ? versionNames.indexOf(gameVersion) : -1;
+	// Turning steps from the store's version, not the rendered one, so a fast
+	// spin never loses a click between renders. The list runs newest first.
+	const turnVersion = (steps: number) => {
+		const current = store.getState().gameVersion.value;
+		const from = current ? versionNames.indexOf(current) : 0;
+		const last = versionNames.length - 1;
+		const to = Math.min(Math.max(from - steps, 0), last);
+		setTurns((count) => count + 1);
+		if (to === from) return false;
+		dispatch(setGameVersion(versionNames[to]));
+		return true;
+	};
+
 	const { dependencies } = checks;
 
 	return (
@@ -332,6 +361,7 @@ export function Rinthloader() {
 						className="grid h-full cursor-text place-items-center text-[17px] text-ink-mute"
 					>
 						<p className="pointer-coarse:hidden">Drop .jar files here</p>
+						<p className="pointer-fine:hidden">Paste mods or tap .jar</p>
 					</div>
 				)}
 			</main>
@@ -340,19 +370,60 @@ export function Rinthloader() {
 				aria-label="Download setup"
 				className="shrink-0 border-t border-edge bg-deck shadow-[0_-1px_0_#000]"
 			>
-				<div className="mx-auto grid max-w-[1320px] grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-x-3 gap-y-3 px-3.5 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] [--key-h:119px] sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)] short:pt-2.5 short:pb-3.5 short:[--key-h:84px] deck:grid-cols-[minmax(230px,270px)_1fr_172px_minmax(170px,250px)] deck:gap-5 deck:px-7 deck:pt-5 deck:pb-7 short:deck:pt-3.5 short:deck:pb-5">
-					<Display
-						version={gameVersion}
-						versions={versionNames}
-						versionsFailed={versionsError !== null}
-						onVersionChange={(version) => dispatch(setGameVersion(version))}
-						onRetryVersions={retryVersions}
-						statuses={statuses}
-						notice={notice}
-						isReading={reading > 0}
-						dragCount={dropzone.isDragActive ? dragCount : null}
-					/>
-					<div className="flex h-[83px] flex-col gap-2.5 deck:order-1 deck:h-[var(--key-h)] deck:gap-[11px]">
+				<div className="mx-auto grid max-w-[1320px] grid-cols-2 gap-x-3 gap-y-3 px-3.5 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] [--key-h:119px] sm:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)_minmax(0,1fr)] short:pt-2.5 short:pb-3.5 short:[--key-h:84px] deck:grid-cols-[minmax(343px,390px)_1fr_168px_minmax(170px,250px)] deck:gap-5 deck:px-7 deck:pt-5 deck:pb-7 short:deck:pt-3.5 short:deck:pb-5">
+					<div className="col-span-2 flex gap-3 sm:col-span-1 deck:gap-3.5">
+						<Display
+							version={gameVersion}
+							versions={versionNames}
+							versionsFailed={versionsError !== null}
+							onVersionChange={(version) => dispatch(setGameVersion(version))}
+							onRetryVersions={retryVersions}
+							statuses={statuses}
+							notice={notice}
+							isReading={reading > 0}
+							dragCount={dropzone.isDragActive ? dragCount : null}
+							neighbors={
+								turns
+									? {
+											older: versionNames[versionIndex + 1],
+											newer: versionNames[versionIndex - 1],
+										}
+									: null
+							}
+							isOpen={isPickerOpen}
+							onOpenChange={(open, { reason }) => {
+								if (open) knobPress.current = null;
+								else if (reason === "outside-press")
+									pickerClosedAt.current = performance.now();
+								setIsPickerOpen(open);
+							}}
+							pickerFocus={{
+								// On touch, opening the list shouldn't also raise the keyboard.
+								initialFocus: (openType) =>
+									!(knobPress.current?.isTouch ?? openType === "touch"),
+								finalFocus: () => (knobPress.current ? knob.current : true),
+							}}
+						/>
+						<Knob
+							ref={knob}
+							label="Minecraft version"
+							valueText={gameVersion ?? "None"}
+							position={versionNames.length - 1 - versionIndex}
+							count={versionNames.length}
+							onTurn={turnVersion}
+							onPress={(isTouch) => {
+								// Wait out this click, or it would count as one outside the list.
+								setTimeout(() => {
+									// Pressing the knob again just closed the list; leave it closed.
+									if (performance.now() - pickerClosedAt.current < 400) return;
+									knobPress.current = { isTouch };
+									setTurns(0);
+									setIsPickerOpen(true);
+								}, 0);
+							}}
+						/>
+					</div>
+					<div className="col-span-2 flex h-[39px] gap-3 sm:col-span-1 sm:h-[83px] sm:flex-col sm:gap-2.5 deck:order-1 deck:h-[var(--key-h)] deck:gap-[11px]">
 						<ToggleKey
 							label="Snapshots"
 							checked={snapshots}

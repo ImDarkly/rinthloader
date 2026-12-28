@@ -35,7 +35,7 @@
 	/* Below this the smallest phones get tighter keys. */
 	--breakpoint-xs: 23.75rem;
 	/* From here the whole deck fits in one row. */
-	--breakpoint-deck: 67rem;
+	--breakpoint-deck: 76rem;
 
 	@keyframes row-in {
 		from {
@@ -136,6 +136,50 @@
 	--cap-hover: #232527;
 	--cap-top: #34363a;
 	color: var(--color-ink-mute);
+}
+
+/*
+ * A matte cylinder standing as proud as the keys: a fine grip around the edge,
+ * a flat face, one line of light on the rim. Only the grip and notch turn.
+ */
+@utility knob {
+	border-radius: 50%;
+	background: #1f2123;
+	box-shadow:
+		0 5px 0 #131416,
+		0 6px 0 1px #000;
+	transition:
+		transform 90ms var(--ease-key),
+		box-shadow 90ms var(--ease-key);
+	user-select: none;
+	touch-action: none;
+	-webkit-tap-highlight-color: transparent;
+
+	&[data-held] {
+		transform: translateY(2px);
+		box-shadow:
+			0 3px 0 #131416,
+			0 4px 0 1px #000;
+	}
+}
+
+@utility knob-turn {
+	transform: rotate(var(--turn));
+	transition: transform 70ms var(--ease-key);
+}
+
+@utility knob-grip {
+	@apply knob-turn;
+	border-radius: 50%;
+	background: repeating-conic-gradient(#3a3c40 0 3deg, #232527 3deg 6deg);
+}
+
+@utility knob-face {
+	border-radius: 50%;
+	background: #2f3134;
+	box-shadow:
+		inset 0 1px 0 #63666b,
+		0 0 0 1.5px #17181a;
 }
 
 /* The recessed screen. Everything on it is white on black. */
