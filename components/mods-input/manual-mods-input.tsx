@@ -8,6 +8,7 @@ import {
 import { useAppDispatch, useAppSelector } from "@/hooks/store";
 import { useEffect, useState, useRef } from "react";
 import { useDebounceCallback } from "@/hooks/useDebounceCallback";
+import { parseModsList } from "@/lib/modsList";
 import { validateModSlugs } from "@/lib/modValidation";
 import { toast } from "sonner";
 
@@ -22,11 +23,7 @@ export default function ManualModsInput() {
   const blurValidationIdRef = useRef(0);
 
   const debouncedDispatch = useDebounceCallback((value: string) => {
-    const lines = value
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
-    dispatch(setModNamesList(toModNames(lines, titles)));
+    dispatch(setModNamesList(toModNames(parseModsList(value), titles)));
     isEditingRef.current = false;
   }, 500);
 
@@ -41,12 +38,7 @@ export default function ManualModsInput() {
   }, [modsList, titles]);
 
   const handleBlur = async () => {
-    const lines = localValue
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
-
-    const names = toModNames(lines, titles);
+    const names = toModNames(parseModsList(localValue), titles);
     dispatch(setModNamesList(names));
     const validationId = ++blurValidationIdRef.current;
 
