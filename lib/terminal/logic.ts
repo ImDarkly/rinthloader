@@ -8,10 +8,10 @@ export function filterItems(items: string[], query: string): string[] {
   return items.filter((i) => i.toLowerCase().includes(q));
 }
 
-export function parseModNames(text: string): string[] {
+export function parseModNames(text: string, knownNames?: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const name of parseModsList(text)) {
+  for (const name of parseModsList(text, knownNames)) {
     const key = name.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);

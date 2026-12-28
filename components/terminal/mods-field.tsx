@@ -216,7 +216,8 @@ export function ModsField({
 						setText(e.target.value);
 						setResults([]);
 						setError(null);
-						const list = toModNames(parseModNames(e.target.value), titles);
+						const knownTitles = toDisplayNames(Object.keys(titles), titles);
+						const list = toModNames(parseModNames(e.target.value, knownTitles), titles);
 						setOwnList(list);
 						dispatch(setModNamesList(list));
 					}}

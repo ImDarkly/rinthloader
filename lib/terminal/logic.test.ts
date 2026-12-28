@@ -19,6 +19,8 @@ describe("parseModNames", () => {
     expect(parseModNames(" sodium \n\nSodium\nlithium\n")).toEqual(["sodium", "lithium"]));
   it("strips list markers before deduping", () =>
     expect(parseModNames("- Sodium\r\n1. sodium\r\n- [ ] Mod Menu\r\n- ")).toEqual(["Sodium", "Mod Menu"]));
+  it("keeps known names whole", () =>
+    expect(parseModNames("• Example\n• Sodium", ["• Example"])).toEqual(["• Example", "Sodium"]));
 });
 describe("getBlocker", () => {
   it("version first", () => expect(getBlocker({ gameVersion: null, modLoader: null, modCount: 0 })).toBe("pick a minecraft version first"));

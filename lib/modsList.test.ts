@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseModsList } from "./modsList";
+import { toDisplayNames, toModNames } from "./slices/modNamesListSlice";
 
 describe("parseModsList list markers", () => {
 	it.each([
@@ -78,6 +79,9 @@ describe("parseModsList Modrinth links", () => {
 		"1. [ ] <https://modrinth.com/mod/fabric-api>",
 		"- [Fabric API](https://modrinth.com/mod/fabric-api)",
 		"[[ETF] Fabric API](https://modrinth.com/mod/fabric-api/versions)",
+		"[Fabric API](<https://modrinth.com/mod/fabric-api>)",
+		'- [Fabric API](https://modrinth.com/mod/fabric-api "Fabric API (mod)")',
+		"[Fabric API](<https://modrinth.com/mod/fabric-api/versions> 'Fabric API')",
 	])("%j → fabric-api", (line) =>
 		expect(parseModsList(line)).toEqual(["fabric-api"]),
 	);
@@ -104,5 +108,18 @@ describe("parseModsList lines", () => {
 		const once = parseModsList("- - Sodium\n1. 2. Iris\n- [ ] - MiniHUD");
 		expect(once).toEqual(["Sodium", "Iris", "MiniHUD"]);
 		expect(parseModsList(once.join("\n"))).toEqual(once);
+	});
+});
+
+describe("parseModsList known names", () => {
+	it("keeps a displayed title that starts like a list marker", () => {
+		const titles = { "example-slug": "• Example", "ten-slug": "10 - Example" };
+		const text = "• Example\r\n 10 - Example \n• Sodium";
+		const known = toDisplayNames(Object.keys(titles), titles);
+		expect(toModNames(parseModsList(text, known), titles)).toEqual([
+			"example-slug",
+			"ten-slug",
+			"Sodium",
+		]);
 	});
 });

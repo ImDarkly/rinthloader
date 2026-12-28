@@ -22,8 +22,13 @@ export default function ManualModsInput() {
   const isEditingRef = useRef(false);
   const blurValidationIdRef = useRef(0);
 
+  const parseNames = (value: string) => {
+    const knownTitles = toDisplayNames(Object.keys(titles), titles);
+    return toModNames(parseModsList(value, knownTitles), titles);
+  };
+
   const debouncedDispatch = useDebounceCallback((value: string) => {
-    dispatch(setModNamesList(toModNames(parseModsList(value), titles)));
+    dispatch(setModNamesList(parseNames(value)));
     isEditingRef.current = false;
   }, 500);
 
@@ -38,7 +43,7 @@ export default function ManualModsInput() {
   }, [modsList, titles]);
 
   const handleBlur = async () => {
-    const names = toModNames(parseModsList(localValue), titles);
+    const names = parseNames(localValue);
     dispatch(setModNamesList(names));
     const validationId = ++blurValidationIdRef.current;
 
