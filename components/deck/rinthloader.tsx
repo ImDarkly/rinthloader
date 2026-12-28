@@ -27,6 +27,7 @@ import {
 	removeModNameFromList,
 	setModNamesList,
 	setModTitles,
+	toDisplayNames,
 	toModNames,
 } from "@/lib/slices/modNamesListSlice";
 import { parseModNames } from "@/lib/terminal/logic";
@@ -94,15 +95,27 @@ export function Rinthloader() {
 		return () => clearTimeout(timer);
 	}, [turns]);
 
-	const addMods = (names: string[]) => {
-		const listed = new Set(modNames.map((name) => name.toLowerCase()));
-		const parsed = parseModNames(
-			toModNames(
-				names.map((name) => name.trim()),
-				titles,
-			).join("\n"),
+	const addMods = (text: string) => {
+		const knownTitles = toDisplayNames(Object.keys(titles), titles);
+		// Commas separate mods too, except inside a known title or a Markdown link.
+		const lines = text
+			.split(/[\r\n]+/)
+			.flatMap((line) =>
+				knownTitles.includes(line.trim()) || line.includes("](")
+					? [line]
+					: line.split(","),
+			);
+		const parsed = toModNames(
+			parseModNames(lines.join("\n"), knownTitles),
+			titles,
 		);
-		const added = parsed.filter((name) => !listed.has(name.toLowerCase()));
+		const listed = new Set(modNames.map((name) => name.toLowerCase()));
+		const added = parsed.filter((name) => {
+			const key = name.toLowerCase();
+			if (listed.has(key)) return false;
+			listed.add(key);
+			return true;
+		});
 		if (added.length) dispatch(setModNamesList([...modNames, ...added]));
 		else if (parsed.length) notify("Already listed");
 	};

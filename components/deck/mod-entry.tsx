@@ -3,21 +3,19 @@
 import { useState, type ClipboardEvent, type FormEvent, type Ref } from "react";
 import { RiAddLine } from "@remixicon/react";
 
-const splitNames = (text: string) => text.split(/[\n\r,]+/);
-
 export function ModEntry({
 	ref,
 	onAdd,
 }: {
 	ref: Ref<HTMLInputElement>;
-	onAdd: (names: string[]) => void;
+	onAdd: (text: string) => void;
 }) {
 	const [text, setText] = useState("");
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
 		if (!text.trim()) return;
-		onAdd(splitNames(text));
+		onAdd(text);
 		setText("");
 	};
 
@@ -26,7 +24,7 @@ export function ModEntry({
 		const pasted = event.clipboardData.getData("text");
 		if (!/[\n\r]/.test(pasted.trim())) return;
 		event.preventDefault();
-		onAdd(splitNames(pasted));
+		onAdd(pasted);
 	};
 
 	return (
