@@ -35,6 +35,7 @@ import { Display } from "./display";
 import { DownloadKey } from "./download-key";
 import { Knob } from "./knob";
 import { LoaderKeys, loaderLabel, LOADERS } from "./loader-keys";
+import { Logo } from "./logo";
 import { ModEntry } from "./mod-entry";
 import { ModList, type ModRow } from "./mod-list";
 import type { RowStatus } from "./status-icon";
@@ -248,8 +249,8 @@ export function Rinthloader() {
 
 			<header className="shrink-0 border-b border-line">
 				<div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto] items-center sm:flex sm:h-[60px] sm:gap-4 sm:pr-1.5 sm:pl-4 deck:pr-3.5 deck:pl-7">
-					<h1 className="pl-4 text-base font-semibold tracking-tight sm:border-r sm:border-edge sm:py-1 sm:pr-4 sm:pl-0">
-						rinthloader
+					<h1 className="pl-4 sm:border-r sm:border-edge sm:py-1.5 sm:pr-4 sm:pl-0">
+						<Logo />
 					</h1>
 					<div className="flex h-[52px] items-center pr-1.5 sm:order-3 sm:h-full sm:pr-0">
 						{cleared && !rows.length ? (
