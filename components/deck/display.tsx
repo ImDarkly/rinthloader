@@ -35,12 +35,12 @@ function Readout({ text }: { text: string }) {
 }
 
 const MAX_BARS = 24;
-const HEIGHTS: Partial<Record<RowStatus, number>> = {
-	ready: 1,
-	"no-build": 0.5,
-	"not-found": 0.18,
-	offline: 0.18,
-};
+const HEIGHTS = new Map<RowStatus, number>([
+	["ready", 1],
+	["no-build", 0.5],
+	["not-found", 0.18],
+	["offline", 0.18],
+]);
 
 /** One bar per mod; long lists share bars. Mods still being checked move. */
 function Bars({ statuses, busy }: { statuses: RowStatus[]; busy: boolean }) {
@@ -54,7 +54,7 @@ function Bars({ statuses, busy }: { statuses: RowStatus[]; busy: boolean }) {
 		const group = statuses.slice(from, to);
 		if (group.includes("checking")) return null;
 		return (
-			group.reduce((sum, status) => sum + (HEIGHTS[status] ?? 0.08), 0) /
+			group.reduce((sum, status) => sum + (HEIGHTS.get(status) ?? 0.08), 0) /
 			group.length
 		);
 	});
@@ -206,7 +206,9 @@ export function Display({
 			value={version}
 			open={isOpen}
 			onOpenChange={onOpenChange}
-			onValueChange={(next) => next && onVersionChange(next)}
+			onValueChange={(next) => {
+				if (next) onVersionChange(next);
+			}}
 			autoHighlight
 		>
 			<Combobox.Trigger

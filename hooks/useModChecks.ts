@@ -9,7 +9,7 @@ export type ModStatus = "ready" | "no-build" | "not-found" | "offline";
 
 /** Mods checked together, with the dependencies the zip adds for them. */
 type Group = { target: string; mods: string[]; dependencies: string[] };
-type Checked = { statuses: Record<string, ModStatus>; groups: Group[] };
+type Checked = { statuses: Map<string, ModStatus>; groups: Group[] };
 
 // Small enough that rows settle a few at a time, large enough to stay well
 // inside Modrinth's request limit.
@@ -39,7 +39,7 @@ function findUnchecked(
 		),
 	);
 	return mods.filter((mod) => {
-		const status = checked.statuses[statusKey(target, mod)];
+		const status = checked.statuses.get(statusKey(target, mod));
 		if (!status || status === "offline") return true;
 		return includeDependencies && status === "ready" && !covered.has(mod);
 	});
@@ -55,7 +55,10 @@ export function useModChecks(includeDependencies: boolean) {
 	const titles = useAppSelector((state) => state.modNamesList.titles);
 	const modLoader = useAppSelector((state) => state.modLoader.value);
 	const gameVersion = useAppSelector((state) => state.gameVersion.value);
-	const [checked, setChecked] = useState<Checked>({ statuses: {}, groups: [] });
+	const [checked, setChecked] = useState<Checked>({
+		statuses: new Map(),
+		groups: [],
+	});
 	const latest = useRef(checked);
 	const [attempt, setAttempt] = useState(0);
 
@@ -73,8 +76,8 @@ export function useModChecks(includeDependencies: boolean) {
 
 		// Typed slugs get their real names; the list works without them.
 		const loadTitles = async (slugs: string[]) => {
-			const known = store.getState().modNamesList.titles;
-			const wanted = slugs.filter((slug) => SLUG.test(slug) && !known[slug]);
+			const known = new Set(Object.keys(store.getState().modNamesList.titles));
+			const wanted = slugs.filter((slug) => SLUG.test(slug) && !known.has(slug));
 			for (let i = 0; i < wanted.length; i += 100) {
 				const chunk = wanted.slice(i, i + 100);
 				try {
@@ -98,7 +101,7 @@ export function useModChecks(includeDependencies: boolean) {
 			}
 		};
 
-		const timer = setTimeout(async () => {
+		const check = async () => {
 			const queue = findUnchecked(
 				latest.current,
 				mods,
@@ -107,17 +110,19 @@ export function useModChecks(includeDependencies: boolean) {
 			);
 			void loadTitles(queue);
 
-			for (let i = 0; i < queue.length && !stopped; i += BATCH_SIZE) {
+			for (let i = 0; i < queue.length; i += BATCH_SIZE) {
 				const batch = queue.slice(i, i + BATCH_SIZE);
 				const result = await validateModSlugs(batch, undefined, {
 					gameVersion,
 					modLoader,
 					includeDependencies,
 				});
+				// A newer check has taken over; a late answer must not overwrite it.
+				if (stopped) return;
 				save(({ statuses, groups }) => {
-					const next = { ...statuses };
+					const next = new Map(statuses);
 					const mark = (names: string[], status: ModStatus) => {
-						for (const name of names) next[statusKey(target, name)] = status;
+						for (const name of names) next.set(statusKey(target, name), status);
 					};
 					mark(result.valid, "ready");
 					mark(result.unavailable, "no-build");
@@ -140,6 +145,9 @@ export function useModChecks(includeDependencies: boolean) {
 					};
 				});
 			}
+		};
+		const timer = setTimeout(() => {
+			void check();
 		}, DEBOUNCE_MS);
 
 		return () => {
@@ -158,16 +166,17 @@ export function useModChecks(includeDependencies: boolean) {
 	]);
 
 	const statuses = useMemo(
-		() => mods.map((mod) => checked.statuses[statusKey(target, mod)] as ModStatus | undefined),
+		() => mods.map((mod) => checked.statuses.get(statusKey(target, mod))),
 		[mods, checked, target],
 	);
 
 	const dependencies = useMemo(() => {
 		if (!includeDependencies) return [];
+		const known = new Map(Object.entries(titles));
 		const listed = new Set(
 			mods.flatMap((mod) => [
 				mod.toLowerCase(),
-				(titles[mod] ?? mod).toLowerCase(),
+				(known.get(mod) ?? mod).toLowerCase(),
 			]),
 		);
 		const added = currentGroups(checked.groups, target, new Set(mods)).flatMap(
@@ -183,12 +192,12 @@ export function useModChecks(includeDependencies: boolean) {
 		dependencies,
 		isChecking: canCheck && statuses.includes(undefined),
 		retry: () => {
-			const kept = Object.entries(latest.current.statuses).filter(
+			const kept = [...latest.current.statuses].filter(
 				([, status]) => status !== "offline",
 			);
 			latest.current = {
 				...latest.current,
-				statuses: Object.fromEntries(kept),
+				statuses: new Map(kept),
 			};
 			setChecked(latest.current);
 			setAttempt((n) => n + 1);

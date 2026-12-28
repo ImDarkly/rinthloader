@@ -8,14 +8,25 @@ export function useModrinthVersions() {
 	const [attempt, setAttempt] = useState(0);
 
 	useEffect(() => {
+		// Only the latest request may report back.
+		let active = true;
 		void fetch("https://api.modrinth.com/v2/tag/game_version")
 			.then((response) => {
 				if (!response.ok) throw new Error(`API error: ${response.status}`);
 				return response.json();
 			})
-			.then((data: Version[]) => setVersions(data))
-			.catch((error: Error) => setError(error))
-			.finally(() => setIsLoading(false));
+			.then((data: Version[]) => {
+				if (active) setVersions(data);
+			})
+			.catch((error: Error) => {
+				if (active) setError(error);
+			})
+			.finally(() => {
+				if (active) setIsLoading(false);
+			});
+		return () => {
+			active = false;
+		};
 	}, [attempt]);
 
 	const retry = useCallback(() => {

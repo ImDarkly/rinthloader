@@ -81,8 +81,12 @@ export function Knob({
 
 	useEffect(() => {
 		if (!nudge) return;
-		const timer = setTimeout(() => setNudge(0), 80);
-		return () => clearTimeout(timer);
+		const timer = setTimeout(() => {
+			setNudge(0);
+		}, 80);
+		return () => {
+			clearTimeout(timer);
+		};
 	}, [nudge]);
 
 	const latestTurn = useRef(turn);
@@ -113,7 +117,9 @@ export function Knob({
 			lastStep = event.timeStamp;
 		};
 		element.addEventListener("wheel", onWheel, { passive: false });
-		return () => element.removeEventListener("wheel", onWheel);
+		return () => {
+			element.removeEventListener("wheel", onWheel);
+		};
 	}, []);
 
 	const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {

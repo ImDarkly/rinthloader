@@ -1,18 +1,18 @@
 "use client";
 
 import { Menu, Radio, RadioGroup } from "@base-ui/react";
-import { RiCheckLine, RiMoreFill } from "@remixicon/react";
+import { RiCheckLine, RiMoreFill, RiRefreshLine } from "@remixicon/react";
 import { cn } from "@/lib/utils";
 
-export const LOADERS: Record<string, string> = {
-	fabric: "Fabric",
-	forge: "Forge",
-	neoforge: "NeoForge",
-	quilt: "Quilt",
-};
+export const LOADERS = new Map([
+	["fabric", "Fabric"],
+	["forge", "Forge"],
+	["neoforge", "NeoForge"],
+	["quilt", "Quilt"],
+]);
 
 export const loaderLabel = (name: string) =>
-	LOADERS[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
+	LOADERS.get(name) ?? name.charAt(0).toUpperCase() + name.slice(1);
 
 const keyLayout =
 	"key data-checked:key-lit data-lit:key-lit group flex h-14 flex-auto flex-col justify-between px-1.5 py-2.5 font-mono text-[12px] tracking-tight short:h-12 deck:h-[var(--key-h)] short:deck:h-[var(--key-h)] deck:p-3.5 deck:text-[15px]";
@@ -33,14 +33,18 @@ function Indicator() {
 export function LoaderKeys({
 	value,
 	others,
+	othersFailed,
+	onRetryOthers,
 	onChange,
 }: {
 	value: string;
 	/** Loaders Modrinth knows beyond the four with their own key. */
 	others: string[];
+	othersFailed: boolean;
+	onRetryOthers: () => void;
 	onChange: (loader: string) => void;
 }) {
-	const other = value in LOADERS ? null : value;
+	const other = LOADERS.has(value) ? null : value;
 	const menuItems = other && !others.includes(other) ? [other, ...others] : others;
 
 	return (
@@ -48,10 +52,12 @@ export function LoaderKeys({
 			<RadioGroup
 				aria-label="Mod loader"
 				value={value}
-				onValueChange={(loader) => onChange(loader as string)}
+				onValueChange={(loader) => {
+					onChange(loader as string);
+				}}
 				className="flex flex-auto shrink-0 gap-[7px] deck:gap-[9px]"
 			>
-				{Object.entries(LOADERS).map(([name, label]) => (
+				{[...LOADERS].map(([name, label]) => (
 					<Radio.Root key={name} value={name} className={cn(keyLayout, other ? snug : roomy)}>
 						<Indicator />
 						{label}
@@ -59,7 +65,7 @@ export function LoaderKeys({
 				))}
 			</RadioGroup>
 
-			{menuItems.length > 0 && (
+			{(menuItems.length > 0 || othersFailed) && (
 				<Menu.Root>
 					<Menu.Trigger
 						aria-label={
@@ -101,6 +107,16 @@ export function LoaderKeys({
 										</Menu.RadioItem>
 									))}
 								</Menu.RadioGroup>
+								{othersFailed && (
+									<Menu.Item
+										aria-label="Couldn't load other loaders. Retry"
+										onClick={onRetryOthers}
+										className="flex h-11 cursor-pointer items-center justify-between gap-6 rounded-[6px] px-3 outline-none data-highlighted:bg-keycap data-highlighted:text-keycap-ink pointer-fine:h-9"
+									>
+										Retry
+										<RiRefreshLine className="size-4" />
+									</Menu.Item>
+								)}
 							</Menu.Popup>
 						</Menu.Positioner>
 					</Menu.Portal>

@@ -84,7 +84,9 @@ export function ModList({
 						<button
 							type="button"
 							aria-label={`Remove ${row.name}`}
-							onClick={() => remove(row, index)}
+							onClick={() => {
+								remove(row, index);
+							}}
 							className="grid size-11 shrink-0 place-items-center rounded-[7px] text-ink-mute -outline-offset-4 hover:text-ink"
 						>
 							<RiCloseLine className="size-[18px]" />

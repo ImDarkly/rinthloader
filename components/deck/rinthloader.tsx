@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import {
 	RiArrowGoBackLine,
@@ -61,7 +61,15 @@ export function Rinthloader() {
 		useIncludeDependencies();
 	const { versions, error: versionsError, retry: retryVersions } =
 		useModrinthVersions();
-	const { modLoaders } = useModrinthLoaders();
+	const {
+		modLoaders,
+		hasFailed: loadersFailed,
+		retry: retryLoaders,
+	} = useModrinthLoaders(
+		useCallback(() => {
+			notify("Loaders offline");
+		}, [notify]),
+	);
 
 	usePersistedModList();
 	useRememberedTarget(versions, snapshots);
@@ -78,6 +86,7 @@ export function Rinthloader() {
 	const [cleared, setCleared] = useState<{
 		modNames: string[];
 		titles: Record<string, string>;
+		unreadable: string[];
 	} | null>(null);
 	const [hasJustDownloaded, setHasJustDownloaded] = useState(false);
 	const [dragCount, setDragCount] = useState(0);
@@ -91,8 +100,12 @@ export function Rinthloader() {
 	const [turns, setTurns] = useState(0);
 	useEffect(() => {
 		if (!turns) return;
-		const timer = setTimeout(() => setTurns(0), 700);
-		return () => clearTimeout(timer);
+		const timer = setTimeout(() => {
+			setTurns(0);
+		}, 700);
+		return () => {
+			clearTimeout(timer);
+		};
 	}, [turns]);
 
 	const addMods = (text: string) => {
@@ -156,7 +169,7 @@ export function Rinthloader() {
 	});
 
 	const clear = () => {
-		setCleared({ modNames, titles });
+		setCleared({ modNames, titles, unreadable });
 		setUnreadable([]);
 		dispatch(setModNamesList([]));
 	};
@@ -164,6 +177,7 @@ export function Rinthloader() {
 		if (!cleared) return;
 		dispatch(setModNamesList(cleared.modNames));
 		dispatch(setModTitles(cleared.titles));
+		setUnreadable(cleared.unreadable);
 		setCleared(null);
 	};
 
@@ -179,7 +193,7 @@ export function Rinthloader() {
 	const statuses: RowStatus[] = checks.statuses.map(
 		(status) => status ?? (checks.isChecking ? "checking" : "idle"),
 	);
-	const ready = modNames.filter((_, i) => statuses[i] === "ready");
+	const ready = modNames.filter((_, i) => statuses.at(i) === "ready");
 	const isOffline = statuses.includes("offline");
 	const isTooLong = modNames.length > MAX_MODS_PER_DOWNLOAD;
 
@@ -195,11 +209,13 @@ export function Rinthloader() {
 			modLoader,
 			includeDependencies: String(includeDependencies),
 		});
-		window.location.assign(`/api/download-mods?${params}`);
+		window.location.assign(`/api/download-mods?${params.toString()}`);
 		notify("Zip started");
 		// The zip takes a moment to begin; a second press would start another.
 		setHasJustDownloaded(true);
-		setTimeout(() => setHasJustDownloaded(false), 2500);
+		setTimeout(() => {
+			setHasJustDownloaded(false);
+		}, 2500);
 	};
 
 	const isSettled = !checks.isChecking && reading === 0;
@@ -211,6 +227,22 @@ export function Rinthloader() {
 				? `Download ${ready.length}`
 				: "Download";
 
+	const countOf = (status: RowStatus) =>
+		statuses.filter((s) => s === status).length;
+	// Read out once a check has finished, not row by row.
+	const summary = isSettled
+		? [
+				[countOf("ready"), "ready"] as const,
+				[countOf("no-build"), "no build"] as const,
+				[countOf("not-found"), "not found"] as const,
+				[countOf("offline"), "offline"] as const,
+			]
+				.filter(([count]) => count > 0)
+				.map(([count, label]) => `${count} ${label}`)
+				.join(", ")
+		: "";
+
+	const knownTitles = new Map(Object.entries(titles));
 	const rows: ModRow[] = [
 		...unreadable.map((name) => ({
 			id: `jar:${name}`,
@@ -219,12 +251,12 @@ export function Rinthloader() {
 			status: "unreadable" as const,
 		})),
 		...modNames.map((name, i) => {
-			const title = titles[name] ?? name;
+			const title = knownTitles.get(name) ?? name;
 			return {
 				id: name,
 				name: title,
 				slug: title === name ? null : name,
-				status: statuses[i],
+				status: statuses.at(i) ?? "idle",
 			};
 		}),
 	];
@@ -246,8 +278,9 @@ export function Rinthloader() {
 		const last = versionNames.length - 1;
 		const to = Math.min(Math.max(from - steps, 0), last);
 		setTurns((count) => count + 1);
-		if (to === from) return false;
-		dispatch(setGameVersion(versionNames[to]));
+		const next = versionNames.at(to);
+		if (to === from || !next) return false;
+		dispatch(setGameVersion(next));
 		return true;
 	};
 
@@ -293,9 +326,11 @@ export function Rinthloader() {
 							aria-label="Copy link to this list"
 							title="Copy link"
 							disabled={!modNames.length}
-							onClick={async () =>
-								notify((await copyShareLink()) ? "Link copied" : "Copy failed")
-							}
+							onClick={() => {
+								void copyShareLink().then((copied) => {
+									notify(copied ? "Link copied" : "Copy failed");
+								});
+							}}
 							className={iconButton}
 						>
 							<RiLinkM className="size-[19px]" />
@@ -456,7 +491,9 @@ export function Rinthloader() {
 							value={modLoader}
 							others={modLoaders
 								.map((loader) => loader.name)
-								.filter((name) => !(name in LOADERS))}
+								.filter((name) => !LOADERS.has(name))}
+							othersFailed={loadersFailed}
+							onRetryOthers={retryLoaders}
 							onChange={(loader) => dispatch(setModLoader(loader))}
 						/>
 					</div>
@@ -477,6 +514,9 @@ export function Rinthloader() {
 
 			<p aria-live="polite" className="sr-only">
 				{notice}
+			</p>
+			<p aria-live="polite" className="sr-only">
+				{summary}
 			</p>
 		</div>
 	);

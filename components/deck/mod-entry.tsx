@@ -32,7 +32,9 @@ export function ModEntry({
 			<input
 				ref={ref}
 				value={text}
-				onChange={(event) => setText(event.target.value)}
+				onChange={(event) => {
+					setText(event.target.value);
+				}}
 				onPaste={paste}
 				placeholder="Type or paste mods"
 				aria-label="Add mods"

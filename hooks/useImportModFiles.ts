@@ -25,7 +25,8 @@ export function useImportModFiles() {
 			modNamesList.modNames.map((name) => name.toLowerCase()),
 		);
 		const names: string[] = [];
-		const titles: Record<string, string> = {};
+		// Names come from the jars, so they are never used as object keys directly.
+		const titles = new Map<string, string>();
 		const unreadable: string[] = [];
 		for (const { modName, title, fileName } of detected) {
 			if (!modName) {
@@ -35,11 +36,13 @@ export function useImportModFiles() {
 			if (listed.has(modName.toLowerCase())) continue;
 			listed.add(modName.toLowerCase());
 			names.push(modName);
-			if (title) titles[modName] = title;
+			if (title) titles.set(modName, title);
 		}
 
 		store.dispatch(setModNamesList([...modNamesList.modNames, ...names]));
-		store.dispatch(setModTitles({ ...modNamesList.titles, ...titles }));
+		store.dispatch(
+			setModTitles({ ...modNamesList.titles, ...Object.fromEntries(titles) }),
+		);
 
 		const detectedLoader = getMostCommonModLoader(detected);
 		// Quilt runs Fabric mods, so Fabric jars don't mean the loader is wrong.

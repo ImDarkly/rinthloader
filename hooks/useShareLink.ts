@@ -41,7 +41,10 @@ export function useOpenShareLink(onLoad: (count: number) => void) {
 				(shared.modLoader !== null && shared.modLoader !== saved.modLoader));
 
 		// Wait a tick so the saved list has been restored before it is replaced.
-		setTimeout(() => (differs ? setOffer(shared) : load(shared)), 0);
+		setTimeout(() => {
+			if (differs) setOffer(shared);
+			else load(shared);
+		}, 0);
 		// Only the link the page was opened with counts.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
@@ -52,7 +55,9 @@ export function useOpenShareLink(onLoad: (count: number) => void) {
 			if (offer) load(offer);
 			setOffer(null);
 		},
-		decline: () => setOffer(null),
+		decline: () => {
+			setOffer(null);
+		},
 	};
 }
 

@@ -3,15 +3,12 @@ import { cn } from "@/lib/utils";
 
 export type RowStatus = ModStatus | "checking" | "idle" | "unreadable";
 
-const COLORS: Record<RowStatus, string> = {
-	ready: "text-accent",
-	"no-build": "text-warn",
-	"not-found": "text-bad",
-	offline: "text-ink-mute",
-	unreadable: "text-ink-mute",
-	checking: "text-ink-mute",
-	idle: "text-ink-mute",
-};
+// The other statuses are muted.
+const COLORS = new Map<RowStatus, string>([
+	["ready", "text-accent"],
+	["no-build", "text-warn"],
+	["not-found", "text-bad"],
+]);
 
 // Each status has its own shape, so none of them rely on color alone.
 function Shape({ status }: { status: RowStatus }) {
@@ -84,7 +81,7 @@ export function StatusIcon({
 			aria-hidden="true"
 			className={cn(
 				"size-4 shrink-0",
-				mono ? "[--status-cut:#000]" : COLORS[status],
+				mono ? "[--status-cut:#000]" : (COLORS.get(status) ?? "text-ink-mute"),
 				status === "checking" && "animate-spin [animation-duration:2.4s]",
 			)}
 		>
