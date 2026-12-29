@@ -1,27 +1,39 @@
 import { Version } from "@/lib/types";
-import { useState, useEffect } from "react";
-import { toast } from "sonner";
+import { useCallback, useEffect, useState } from "react";
 
 export function useModrinthVersions() {
-  const [versions, setVersions] = useState<Version[]>([]);
-  const [error, setError] = useState<Error | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+	const [versions, setVersions] = useState<Version[]>([]);
+	const [error, setError] = useState<Error | null>(null);
+	const [isLoading, setIsLoading] = useState<boolean>(true);
+	const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
-    void fetch("https://api.modrinth.com/v2/tag/game_version")
-      .then((response) => {
-        if (!response.ok) throw new Error(`API error: ${response.status}`);
-        return response.json();
-      })
-      .then((data: Version[]) => setVersions(data))
-      .catch((error: Error) => {
-        setError(error);
-        toast.error("Couldn't load game versions", {
-          id: "modrinth-game-versions",
-          description: "Modrinth may be down. Reload the page to try again.",
-        });
-      })
-      .finally(() => setIsLoading(false));
-  }, []);
-  return { versions, error, isLoading };
+	useEffect(() => {
+		// Only the latest request may report back.
+		let active = true;
+		void fetch("https://api.modrinth.com/v2/tag/game_version")
+			.then((response) => {
+				if (!response.ok) throw new Error(`API error: ${response.status}`);
+				return response.json();
+			})
+			.then((data: Version[]) => {
+				if (active) setVersions(data);
+			})
+			.catch((error: Error) => {
+				if (active) setError(error);
+			})
+			.finally(() => {
+				if (active) setIsLoading(false);
+			});
+		return () => {
+			active = false;
+		};
+	}, [attempt]);
+
+	const retry = useCallback(() => {
+		setError(null);
+		setIsLoading(true);
+		setAttempt((n) => n + 1);
+	}, []);
+
+	return { versions, error, isLoading, retry };
 }

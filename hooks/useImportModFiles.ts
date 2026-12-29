@@ -1,59 +1,65 @@
-import { toast } from "sonner";
-import { useAppDispatch, useAppSelector } from "@/hooks/store";
+import { useAppStore } from "@/hooks/store";
 import { setModLoader } from "@/lib/slices/modLoaderSlice";
 import { setModNamesList, setModTitles } from "@/lib/slices/modNamesListSlice";
 
-export function useImportModFiles() {
-	const dispatch = useAppDispatch();
-	const modLoader = useAppSelector((state) => state.modLoader.value);
+export type ImportResult = {
+	added: number;
+	// File names of jars that carry no readable mod name.
+	unreadable: string[];
+	// Set when the loader was switched to match the jars.
+	switchedLoader: string | null;
+};
 
-	return async (
-		files: File[],
-		options?: {
-			// Return false to drop a result that a newer import or edit has replaced.
-			isCurrent?: () => boolean;
-			// Report a loader switch here instead of with a toast.
-			onLoaderChange?: (modLoader: string) => void;
-		},
-	) => {
+export function useImportModFiles() {
+	const store = useAppStore();
+
+	return async (files: File[]): Promise<ImportResult> => {
 		const { detectModFiles, getMostCommonModLoader } = await import(
 			"@/lib/mod-detector"
 		);
 		const detected = await detectModFiles(files);
-		if (options?.isCurrent && !options.isCurrent()) return detected;
-		dispatch(
-			setModNamesList(
-				detected.flatMap((result) => (result.modName ? [result.modName] : [])),
-			),
-		);
-		dispatch(
-			setModTitles(
-				Object.fromEntries(
-					detected.flatMap((result) =>
-						result.modName && result.title
-							? [[result.modName, result.title]]
-							: [],
-					),
-				),
-			),
-		);
 
-		const detectedModLoader = getMostCommonModLoader(detected);
-		// Quilt runs Fabric mods, so Fabric jars don't mean the loader is wrong.
-		const isCompatible =
-			detectedModLoader === modLoader ||
-			(detectedModLoader === "fabric" && modLoader === "quilt");
-		if (detectedModLoader && !isCompatible) {
-			dispatch(setModLoader(detectedModLoader));
-			if (options?.onLoaderChange) {
-				options.onLoaderChange(detectedModLoader);
-				return detected;
+		// Read the store after detection, so edits made meanwhile are kept.
+		const { modNamesList, modLoader } = store.getState();
+		const listed = new Set(
+			modNamesList.modNames.map((name) => name.toLowerCase()),
+		);
+		const names: string[] = [];
+		// Names come from the jars, so they are never used as object keys directly.
+		const titles = new Map<string, string>();
+		const unreadable: string[] = [];
+		for (const { modName, title, fileName } of detected) {
+			if (!modName) {
+				unreadable.push(fileName);
+				continue;
 			}
-			toast(`Mod loader set to ${detectedModLoader}`, {
-				description: "Detected from the imported jars.",
-			});
+			if (listed.has(modName.toLowerCase())) continue;
+			listed.add(modName.toLowerCase());
+			names.push(modName);
+			if (title) titles.set(modName, title);
 		}
 
-		return detected;
+		store.dispatch(setModNamesList([...modNamesList.modNames, ...names]));
+		store.dispatch(
+			setModTitles({ ...modNamesList.titles, ...Object.fromEntries(titles) }),
+		);
+
+		const detectedLoader = getMostCommonModLoader(detected);
+		// Quilt runs Fabric mods, so Fabric jars don't mean the loader is wrong.
+		const isCompatible =
+			detectedLoader === modLoader.value ||
+			(detectedLoader === "fabric" && modLoader.value === "quilt");
+		// A list that already has mods keeps the loader it was built for.
+		const shouldSwitch =
+			detectedLoader !== null &&
+			!isCompatible &&
+			modNamesList.modNames.length === 0;
+		if (shouldSwitch) store.dispatch(setModLoader(detectedLoader));
+
+		return {
+			added: names.length,
+			unreadable,
+			switchedLoader: shouldSwitch ? detectedLoader : null,
+		};
 	};
 }

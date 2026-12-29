@@ -84,6 +84,8 @@ type Target = {
   includeDependencies?: boolean;
 };
 
+export type DependencyProject = { id: string; title: string };
+
 const requiredIds = (dependencies: ModDependency[]) =>
   dependencies.flatMap((dependency) =>
     dependency.dependency_type === "required" && dependency.project_id
@@ -96,7 +98,7 @@ async function findAddedDependencies(
   listedIds: Set<string>,
   dependencyIds: string[],
   target: Target,
-) {
+): Promise<DependencyProject[]> {
   const seen = new Set(listedIds);
   const added: string[] = [];
   let pending = [...new Set(dependencyIds)].filter((id) => !seen.has(id));
@@ -120,7 +122,7 @@ async function findAddedDependencies(
   if (!added.length) return [];
   const projects = await getProjects(added);
   const titleById = new Map(projects.map((project) => [project.id, project.title]));
-  return added.map((id) => titleById.get(id) ?? id);
+  return added.map((id) => ({ id, title: titleById.get(id) ?? id }));
 }
 
 export async function validateModSlugs(
@@ -133,6 +135,9 @@ export async function validateModSlugs(
   unavailable: string[];
   errors: string[];
   dependencies: string[];
+  // Titles aren't unique, so anything that counts projects needs their IDs.
+  dependencyProjects: DependencyProject[];
+  validIds: string[];
 }> {
   if (concurrencyLimit <= 0) {
     throw new Error("concurrencyLimit must be greater than 0");
@@ -177,14 +182,26 @@ export async function validateModSlugs(
     }
   }
 
-  let dependencies: string[] = [];
+  let dependencyProjects: DependencyProject[] = [];
   if (target && target.includeDependencies !== false && errors.length === 0) {
     try {
-      dependencies = await findAddedDependencies(validIds, dependencyIds, target);
+      dependencyProjects = await findAddedDependencies(
+        validIds,
+        dependencyIds,
+        target,
+      );
     } catch {
       // The zip still gets its dependencies; only the notice is lost.
     }
   }
 
-  return { valid, invalid, unavailable, errors, dependencies };
+  return {
+    valid,
+    invalid,
+    unavailable,
+    errors,
+    dependencies: dependencyProjects.map((project) => project.title),
+    dependencyProjects,
+    validIds: [...validIds],
+  };
 }
