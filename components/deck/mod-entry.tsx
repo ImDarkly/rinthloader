@@ -43,7 +43,7 @@ export function ModEntry({
 				autoCorrect="off"
 				spellCheck={false}
 				enterKeyHint="done"
-				className="h-full min-w-0 flex-1 bg-transparent text-base text-ink caret-accent outline-none placeholder:text-ink-mute sm:focus-visible:shadow-[inset_0_-2px_0_var(--color-ink)]"
+				className="h-full min-w-0 flex-1 bg-transparent text-base text-ink caret-accent outline-none placeholder:text-ink-mute"
 			/>
 			{text.trim() && (
 				<button
