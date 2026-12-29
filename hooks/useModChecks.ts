@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppSelector, useAppStore } from "@/hooks/store";
 import { getProjects } from "@/lib/api";
-import { validateModSlugs } from "@/lib/modValidation";
+import { validateModSlugs, type DependencyProject } from "@/lib/modValidation";
 import { MAX_MODS_PER_DOWNLOAD } from "@/lib/modsList";
 import { setModTitles } from "@/lib/slices/modNamesListSlice";
 
 export type ModStatus = "ready" | "no-build" | "not-found" | "offline";
 
 /** Mods checked together, with the dependencies the zip adds for them. */
-type Group = { target: string; mods: string[]; dependencies: string[] };
+type Group = {
+	target: string;
+	mods: string[];
+	/** Modrinth's IDs for those mods. */
+	projectIds: string[];
+	dependencies: DependencyProject[];
+};
 type Checked = { statuses: Map<string, ModStatus>; groups: Group[] };
 
 // Small enough that rows settle a few at a time, large enough to stay well
@@ -52,7 +58,6 @@ function findUnchecked(
 export function useModChecks(includeDependencies: boolean) {
 	const store = useAppStore();
 	const mods = useAppSelector((state) => state.modNamesList.modNames);
-	const titles = useAppSelector((state) => state.modNamesList.titles);
 	const modLoader = useAppSelector((state) => state.modLoader.value);
 	const gameVersion = useAppSelector((state) => state.gameVersion.value);
 	const [checked, setChecked] = useState<Checked>({
@@ -148,7 +153,8 @@ export function useModChecks(includeDependencies: boolean) {
 									{
 										target,
 										mods: result.valid,
-										dependencies: result.dependencies,
+										projectIds: result.validIds,
+										dependencies: result.dependencyProjects,
 									},
 								]
 							: groups,
@@ -182,20 +188,18 @@ export function useModChecks(includeDependencies: boolean) {
 
 	const dependencies = useMemo(() => {
 		if (!includeDependencies) return [];
-		const known = new Map(Object.entries(titles));
-		const listed = new Set(
-			mods.flatMap((mod) => [
-				mod.toLowerCase(),
-				(known.get(mod) ?? mod).toLowerCase(),
-			]),
+		const groups = currentGroups(checked.groups, target, new Set(mods));
+		// By ID, because different projects can share a title.
+		const added = new Map(
+			groups
+				.flatMap((group) => group.dependencies)
+				.map(({ id, title }) => [id, title]),
 		);
-		const added = currentGroups(checked.groups, target, new Set(mods)).flatMap(
-			(group) => group.dependencies,
-		);
-		return [...new Set(added)].filter(
-			(title) => !listed.has(title.toLowerCase()),
-		);
-	}, [includeDependencies, mods, titles, checked, target]);
+		for (const id of groups.flatMap((group) => group.projectIds)) {
+			added.delete(id);
+		}
+		return [...added.values()];
+	}, [includeDependencies, mods, checked, target]);
 
 	return {
 		statuses,

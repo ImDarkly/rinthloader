@@ -68,3 +68,33 @@ test("bulk lookup retains project titles for dependency notices and honors the o
     assert.deepEqual(Array.from(disabled.dependencies), []);
     assert.deepEqual(versionLookups, ["main-id"]);
 });
+
+test("dependencies that share a title stay separate projects", async () => {
+    const titles = { "main-id": "Main", "dep-a": "Shared Name", "dep-b": "Shared Name" };
+    const { validateModSlugs } = loadTypescript("lib/modValidation.ts", {
+        "@/lib/api": {
+            getProjects: async (names) => names.includes("main")
+                ? [{ id: "main-id", slug: "main", title: "Main" }]
+                : names.map((id) => ({ id, slug: id, title: titles[id] })),
+            getProject: async () => assert.fail("Listed project should be resolved in bulk"),
+            getVersion: async (id) => ({
+                file: { url: "https://example.test/mod.jar" },
+                dependencies: id === "main-id"
+                    ? ["dep-a", "dep-b"].map((project_id) => ({
+                        project_id,
+                        dependency_type: "required",
+                    }))
+                    : [],
+            }),
+        },
+    });
+    const result = await validateModSlugs(["main"], 5, {
+        gameVersion: "1.21",
+        modLoader: "fabric",
+    });
+    assert.deepEqual(Array.from(result.validIds), ["main-id"]);
+    assert.deepEqual(
+        Array.from(result.dependencyProjects, ({ id, title }) => [id, title]),
+        [["dep-a", "Shared Name"], ["dep-b", "Shared Name"]],
+    );
+});
